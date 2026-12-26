@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#37b7ae" />
+    <meta
+      name="description"
+      content="指尖划一个圈，把一整片同色果冻变成水花。四季水庭，24 关，随时回来玩。"
+    />
+    <meta property="og:title" content="啵啵水庭 · 借你一小池夏天" />
+    <meta property="og:description" content="点一下，划一圈，听果冻落进水里。" />
+    <meta property="og:image" content="https://jevonscode.github.io/bobogarden/assets/cover.jpg" />
+    <meta property="og:url" content="https://jevonscode.github.io/bobogarden/" />
+    <link rel="icon" href="assets/apple.png" />
+    <link rel="apple-touch-icon" href="assets/apple.png" />
+    <link rel="preload" as="image" href="assets/summer.webp" media="(min-aspect-ratio:4/5)" />
+    <link rel="preload" as="image" href="assets/portrait.webp" media="(max-aspect-ratio:4/5)" />
+    <link rel="preload" as="image" href="assets/j0.webp" />
+    <title>啵啵水庭 · 四季果冻消除</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="garden">
+      <div id="pond"></div>
+      <div id="weather" aria-hidden="true"></div>
+      <header>
+        <img class="logo" src="assets/logo.webp" alt="啵啵水庭" draggable="false" />
+        <div class="tools">
+          <button class="biscuit" id="sound" aria-label="关闭音效"></button>
+          <button class="biscuit" id="help" aria-label="玩法说明">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M7 8a5 5 0 0 1 10 0c0 4-5 3.4-5 7"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3.4"
+                stroke-linecap="round"
+              />
+              <circle cx="12" cy="20" r="1.95" />
+            </svg>
+          </button>
+          <button class="biscuit" id="share">
+            <svg viewBox="0 0 24 24">
+              <g fill="currentColor">
+                <circle cx="6" cy="12" r="3.7" />
+                <circle cx="18" cy="5" r="3.7" />
+                <circle cx="18" cy="19" r="3.7" />
+              </g>
+              <path d="M6 12 18 5M6 12l12 7" stroke="currentColor" stroke-width="2.8" /></svg
+            >分享
+          </button>
+        </div>
+      </header>
+      <section class="play">
+        <button id="hud" class="biscuit" aria-label="查看本关目标与进度"></button>
+        <div id="surface">
+          <canvas
+            id="pool"
+            aria-label="果冻池，点击消除连成片的同色果冻，拖动四颗以上同色果冻并回到起点可闭环"
+            tabindex="0"
+          ></canvas>
+          <div id="float" aria-hidden="true"></div>
+        </div>
+        <button id="hint"></button>
+        <nav id="buffs" aria-label="道具"></nav>
+      </section>
+      <nav id="left" class="dock" aria-label="游览">
+        <button data-act="map"><img src="assets/map.webp" alt="" />关卡</button>
+        <button data-act="book"><img src="assets/book.webp" alt="" />图鉴</button>
+      </nav>
+      <nav id="right" class="dock" aria-label="游玩模式">
+        <button data-act="daily"><img src="assets/pearl.webp" alt="" /><span>每日挑战</span></button>
+        <button data-act="zen"><img src="assets/lotus.webp" alt="" /><span>自在模式</span></button>
+      </nav>
+      <div id="toast" role="status"></div>
+      <dialog id="sheet" aria-labelledby="title"></dialog>
+      <div id="splash"><img src="assets/j2.webp" alt="" />水庭准备中…</div>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
