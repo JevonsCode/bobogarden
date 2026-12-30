@@ -1,4 +1,4 @@
-import { row, col, loopHint, clearPlan, near } from './engine.js'
+import { row, col, loopHint, clearPlan, near } from './engine.js?v=2'
 
 const palette = ['#ff67ab', '#ffcd1b', '#a3ef29', '#5ae4ff', '#c388ff', '#ff9e39']
 const point = (p) => [100 + col(p) * 100, 100 + row(p) * 100]
@@ -58,6 +58,7 @@ export class Water {
     this.flash = flash
     this.fx = []
     this.motion = new Map()
+    this.fingers = new Map()
     this.power = -1
     this.hover = -1
     this.cursor = 24
@@ -69,10 +70,10 @@ export class Water {
     canvas.addEventListener('pointerup', (e) => this.up(e))
     canvas.addEventListener('pointerleave', () => (this.hover = -1))
     canvas.addEventListener('lostpointercapture', (e) => {
-      if (e.pointerId === this.gesture?.id) this.cancel()
+      this.release(e.pointerId, false)
     })
     canvas.addEventListener('pointercancel', (e) => {
-      if (e.pointerId === this.gesture?.id) this.cancel()
+      this.release(e.pointerId, false)
     })
     canvas.addEventListener('keydown', (e) => this.key(e))
     window.addEventListener('blur', () => this.cancel())
@@ -98,6 +99,7 @@ export class Water {
     this.time = performance.now()
   }
   cancel() {
+    this.fingers.clear()
     this.gesture = null
     this.hover = -1
     this.last = performance.now()
@@ -113,22 +115,23 @@ export class Water {
     return j * 7 + i
   }
   down(e) {
-    if (e.button !== 0 || this.gesture || this.get().done) return
+    const s = this.get()
+    const limit = this.power >= 0 ? 1 : s.mode === 'daily' ? Math.min(2, 40 - s.moves) : 2
+    if (e.button !== 0 || this.gesture || this.fingers.size >= limit || s.done) return
     e.preventDefault()
     const [x, y] = this.locate(e),
       p = this.hit(x, y)
     if (p < 0) return
     this.audio.unlock()
     this.canvas.setPointerCapture(e.pointerId)
-    this.gesture = { id: e.pointerId, path: [p], x, y, ox: x, oy: y, loop: false, dist: 0 }
+    this.fingers.set(e.pointerId, { id: e.pointerId, path: [p], x, y, ox: x, oy: y, loop: false, dist: 0 })
     this.last = performance.now()
     this.hover = -1
     this.guide = 0
     this.audio.pop(1, x / 800)
   }
-  visit(p) {
-    const s = this.get(),
-      g = this.gesture
+  visit(p, g = this.gesture) {
+    const s = this.get()
     if (p < 0 || !g || g.loop) return
     if (this.power >= 0) {
       g.path = [p]
@@ -153,30 +156,37 @@ export class Water {
   }
   move(e) {
     const [x, y] = this.locate(e),
-      g = this.gesture
-    if (!g) {
+      g = this.fingers.get(e.pointerId)
+    if (!g || g.released) {
       this.hover = e.pointerType === 'mouse' ? this.hit(x, y, 49) : -1
       return
     }
-    if (g.id !== e.pointerId) return
     const steps = Math.min(90, Math.ceil(Math.hypot(g.x - x, g.y - y) / 16))
     for (let t = 1; t <= steps; t++)
-      this.visit(this.hit(g.x + ((x - g.x) * t) / steps, g.y + ((y - g.y) * t) / steps, 43))
+      this.visit(this.hit(g.x + ((x - g.x) * t) / steps, g.y + ((y - g.y) * t) / steps, 43), g)
     g.x = x
     g.y = y
     g.dist = Math.max(g.dist, Math.hypot(x - g.ox, y - g.oy))
   }
   up(e) {
-    const g = this.gesture
-    if (!g || g.id !== e.pointerId) return
+    const g = this.fingers.get(e.pointerId)
+    if (!g) return
     this.move(e)
+    const valid = g.x >= 24 && g.x <= 776 && g.y >= 24 && g.y <= 776
+    const missed = g.dist > 77 && g.path.length === 1 && this.power < 0
+    if (missed) this.flash(this.get().mode === 'zen' ? '贴着果冻划过去' : '连同色果冻，斜着也可以')
+    this.release(e.pointerId, valid && !missed)
+  }
+  release(id, keep) {
+    const g = this.fingers.get(id)
+    if (!g || g.released) return
+    if (keep) g.released = true
+    else this.fingers.delete(id)
+    // Resolve both selections on the same board before gravity moves anything.
+    const batch = [...this.fingers.values()]
+    if (batch.some(a => !a.released)) return
     this.cancel()
-    if (g.x < 24 || g.x > 776 || g.y < 24 || g.y > 776) return
-    if (g.dist > 77 && g.path.length === 1 && this.power < 0) {
-      this.flash(this.get().mode === 'zen' ? '贴着果冻划过去' : '连同色果冻，斜着也可以')
-      return
-    }
-    this.perform(g.path, g.loop, this.power)
+    if (batch.length) this.perform(batch[0].path, batch[0].loop, this.power, batch[1])
   }
   key(e) {
     const steps = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: -1, ArrowRight: 1 }
@@ -184,6 +194,7 @@ export class Water {
       this.cancel()
       return
     }
+    if (this.fingers.size) return
     if (!(e.key in steps) && !['Enter', ' '].includes(e.key)) return
     e.preventDefault()
     this.audio.unlock()
@@ -272,7 +283,8 @@ export class Water {
     if (document.hidden || document.querySelector('dialog[open]')) return
     const ctx = this.ctx,
       s = this.get(),
-      g = this.gesture
+      trails = this.gesture ? [this.gesture] : [...this.fingers.values()],
+      g = trails[0]
     if (!s) return
     ctx.clearRect(0, 0, 800, 800)
     const time = reduced ? 0 : t / 1000
@@ -280,6 +292,10 @@ export class Water {
     const hover = this.hover >= 0 ? [this.hover] : []
     const plan =
       path.length || hover.length ? clearPlan(s, path.length ? path : hover, g?.loop, this.power) : null
+    if (trails.length === 2) {
+      const other = trails[1]
+      for (const cell of clearPlan(s, other.path, other.loop, -1).hits) plan.hits.add(cell)
+    }
     const hint =
       this.guide > t ||
       (s.mode === 'story' && !s.moves && s.level <= 3 && t - (this.last || this.time) > 3700)
@@ -299,7 +315,7 @@ export class Water {
       const m = this.motion.get(b.uid)
       const dt = m ? (t - m.start) / (reduced ? 85 : 315) : 2
       const selected = plan?.hits.has(i),
-        pressed = path.includes(i)
+        pressed = trails.some(a => a.path.includes(i))
       const idle = Math.sin(time * 2.7 + b.uid * 3.72)
       let scale = pressed ? 1.085 : selected ? 1.055 : 1
       let squash = idle * 0.014,
@@ -356,7 +372,8 @@ export class Water {
         [a, b] = point(example[(i + 1) % example.length])
       circle(ctx, x + (a - x) * (step - i), y + (b - y) * (step - i), 12, '#fff', '#efa546', 5)
     }
-    if (path.length) {
+    for (const g of trails) {
+      const path = g.path
       ctx.beginPath()
       path.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...point(p)))
       if (g.loop) ctx.closePath()
@@ -364,7 +381,7 @@ export class Water {
       ctx.strokeStyle = '#0a696792'
       ctx.lineWidth = 19
       ctx.stroke()
-      ctx.strokeStyle = g.loop ? '#fff284' : '#fffee4'
+      ctx.strokeStyle = g.loop ? '#fff284' : g === trails[0] ? '#fffee4' : '#80fff5'
       ctx.lineWidth = 12
       ctx.stroke()
       for (let p of path) circle(ctx, ...point(p), 10, 'white', '#ffd86f', 3)

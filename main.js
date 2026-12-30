@@ -13,8 +13,8 @@ import {
   col,
   row,
   loopHint,
-} from './engine.js'
-import { Water, ready } from './water.js'
+} from './engine.js?v=2'
+import { Water, ready } from './water.js?v=2'
 import { WaterAudio } from './audio.js'
 import { makeCard } from './card.js'
 const $ = (s) => document.querySelector(s)
@@ -258,7 +258,7 @@ function updatePower() {
         ? '画圈清同色，试试 40 步能拿多少分'
         : lessons[g?.type] || '去看看这一关的收获'
   if (s.mode === 'story' && g?.type === 'pop') {
-    if (s.moves === 0) text = '轻点消一片，拖动同色画圈'
+    if (s.moves === 0) text = '双指可各连一串，松开一起消'
     else if (loopHint(s) && !s.loops) text = '沿同色果冻画一圈，回到起点'
     else if (s.moves % 4 === 0) text = '一次消除五颗，就能点亮星星'
     else if (s.moves > par(s)) text = '慢慢来，不限步数也能通关'
@@ -270,10 +270,10 @@ function updatePower() {
   hint.innerHTML =
     svg('<path d="M12 1Q13 11 22 12Q13 13 12 23Q11 13 2 12Q11 11 12 1" fill="#ffe78f"/>') + text
 }
-function turn(path, loop, power) {
+function turn(path, loop, power, second) {
   if (sheet.open || s.done) return
   const old = s.board.slice()
-  const result = play(s, path, loop, power)
+  const result = play(s, path, loop, power, second)
   if (!result) return
   water.burst(old, result, loop, power)
   if (loop) audio.effect('rainbow')
@@ -291,6 +291,7 @@ function turn(path, loop, power) {
         : n >= 6
           ? n + ' 连消'
           : ''
+  if (result.moves === 2) label = '双线 ×' + n
   const tag = document.createElement('span')
   tag.textContent = (label ? label + '  ' : '') + '+' + result.points
   tag.style.left = Math.min(66, Math.max(34, 10 + col(p) * 13.33)) + '%'
@@ -443,7 +444,7 @@ function how() {
       step(
         'j0',
         '连同色，画个圈',
-        '拖动时可以斜连，往回划能撤一格。串起至少四颗再划回起点，清掉全池同色，得分翻三倍。',
+        '双指各连一串，全部松开后一起消，每串各算一步，重叠的果冻只计一次。拖动时可以斜连，往回划能撤一格。串起至少四颗再划回起点，清掉全池同色，得分翻三倍。',
       ) +
       step(
         'star',

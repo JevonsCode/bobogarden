@@ -363,9 +363,23 @@ function validMove(s, path, loop, power) {
   }
   return !loop || near(path[0], path.at(-1))
 }
-export function play(s, path, loop = false, power = -1) {
+export function play(s, path, loop = false, power = -1, second) {
   if (!validMove(s, path, loop, power)) return
   const { hits, stars, base } = clearPlan(s, path, loop, power)
+  const firstCount = hits.size
+  let moves = 1, loops = +loop, extraBase = 0
+  if (second && power === -1 && (s.mode !== 'daily' || s.moves < 39) &&
+      validMove(s, second.path, second.loop, -1)) {
+    const other = clearPlan(s, second.path, second.loop, -1)
+    const size = hits.size
+    for (const cell of other.hits) hits.add(cell)
+    if (hits.size > size) {
+      moves++
+      loops += +second.loop
+      extraBase = Math.min(other.base, hits.size - size)
+      for (const p of other.stars) if (!stars.includes(p)) stars.push(p)
+    }
+  }
   const removed = [...hits].map((p) => ({ p, ...s.board[p] }))
   let ice = 0,
     pearl = 0,
@@ -398,10 +412,10 @@ export function play(s, path, loop = false, power = -1) {
       }
       if (s.charges[i] === 2) s.meter[i] = 0
     })
-  if (loop) s.loops++
-  s.moves++
+  s.loops += loops
+  s.moves += moves
   s.best = Math.max(s.best, hits.size)
-  const reward = power < 0 && s.mode !== 'zen' && (base >= 5 || loop)
+  const reward = power < 0 && s.mode !== 'zen' && (Math.max(base, extraBase) >= 5 || loops)
   const laneOrder = [...Array(N).keys()]
   let generated = false
   for (const k of laneOrder) {
@@ -423,12 +437,18 @@ export function play(s, path, loop = false, power = -1) {
       pearl++
     }
   }
+  // Never apply a loop multiplier from one hand to the other hand's cells.
   const bonus = loop ? 3 : power < 0 && path.length >= 3 ? 1.6 : 1
+  const extraBonus = moves === 2 ? (second.loop ? 3 : second.path.length >= 3 ? 1.6 : 1) : 0
+  const extraCount = hits.size - firstCount
+  const average = (firstCount * bonus + extraCount * extraBonus) / hits.size
   const points = Math.round(
-    (hits.size * 10 + base * base * 2 + stars.length * 80 + ice * 35 + flower * 95 + pearl * 120) * bonus,
+    (firstCount * 10 + base * base * 2) * bonus +
+    (extraCount * 10 + extraBase * extraBase * 2) * extraBonus +
+    (stars.length * 80 + ice * 35 + flower * 95 + pearl * 120) * average,
   )
   s.score += points
-  const delta = { pop: hits.size, star: stars.length, loop: +loop, ice, flower, pearl, moves: 1 }
+  const delta = { pop: hits.size, star: stars.length, loop: loops, ice, flower, pearl, moves }
   for (const g of s.goals) {
     const n = g.type === 'color' ? removed.filter((b) => b.c === g.color).length : delta[g.type]
     g.n = Math.min(g.total, g.n + n)
@@ -437,5 +457,5 @@ export function play(s, path, loop = false, power = -1) {
   s.done = s.goals.length > 0 && s.goals.every((g) => g.n >= g.total)
   if (s.done) s.stars = rating(s)
   else ensureMove(s)
-  return { removed, points, stars, ice, flower, pearl, reward: generated }
+  return { removed, points, moves, stars, ice, flower, pearl, reward: generated }
 }
